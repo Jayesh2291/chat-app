@@ -21,6 +21,11 @@ cargo run
 The server starts on `http://127.0.0.1:8080` and creates `chat.db` (SQLite) automatically
 on first run — no manual migration step needed.
 
+Before running, copy `backend/.env.example` to `backend/.env` and set `JWT_SECRET` to a
+long random value (`backend/.env` is gitignored, so your real secret never gets
+committed). Without it, the server falls back to an insecure default and prints a
+warning.
+
 ### Endpoints
 
 - `POST /register` — `{"username": "...", "password": "..."}` → `201` with the created
@@ -49,7 +54,6 @@ send; incoming messages from other clients print as `username: message`.
 
 ## Notes / known limitations
 
-- JWT signing key is a hardcoded demo secret in `backend/src/auth.rs` — fine for local
-  use, but should be moved to an environment variable before any real deployment.
 - No chat history/persistence — messages are broadcast live only, not stored.
 - No password reset or profile management endpoints.
+- No rate limiting on `/register` or `/login`.

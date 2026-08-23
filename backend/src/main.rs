@@ -12,7 +12,20 @@ use database::{create_user, establish_connection, get_user_by_username};
 use models::Credentials;
 use websocket::{Broadcaster, MyWebSocket};
 
+fn validate_credentials(creds: &Credentials) -> Result<(), &'static str> {
+    if creds.username.trim().is_empty() || creds.password.is_empty() {
+        return Err("Username and password must not be empty");
+    }
+    if creds.username.len() > 64 || creds.password.len() > 256 {
+        return Err("Username or password too long");
+    }
+    Ok(())
+}
+
 async fn register_user(req: web::Json<Credentials>) -> impl Responder {
+    if let Err(msg) = validate_credentials(&req) {
+        return HttpResponse::BadRequest().body(msg);
+    }
     let mut conn = establish_connection();
     match create_user(&mut conn, &req.username, &req.password) {
         Ok(user) => HttpResponse::Created().json(user),
@@ -21,6 +34,9 @@ async fn register_user(req: web::Json<Credentials>) -> impl Responder {
 }
 
 async fn login_user(req: web::Json<Credentials>) -> impl Responder {
+    if let Err(msg) = validate_credentials(&req) {
+        return HttpResponse::BadRequest().body(msg);
+    }
     let mut conn = establish_connection();
     match get_user_by_username(&mut conn, &req.username) {
         Ok(user) => match verify_password(&user.password_hash, &req.password) {
