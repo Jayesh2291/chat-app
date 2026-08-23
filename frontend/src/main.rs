@@ -1,37 +1,47 @@
-use tui::{backend::CrosstermBackend, widgets::{Block, Borders}, Terminal};
-use tokio_tungstenite::connect_async;
-use tokio::net::TcpStream;
-use std::io;
-use futures_util::{SinkExt, StreamExt};
-
+mod auth;
 mod chat_ui;
 mod websocket_client;
-mod auth;
+
+use tokio::io::{AsyncBufReadExt, BufReader};
+
+const API_BASE: &str = "http://127.0.0.1:8080";
+const WS_BASE: &str = "ws://127.0.0.1:8080/ws";
+
+async fn prompt(label: &str, lines: &mut tokio::io::Lines<BufReader<tokio::io::Stdin>>) -> String {
+    print!("{label}");
+    use std::io::Write;
+    std::io::stdout().flush().ok();
+    lines.next_line().await.ok().flatten().unwrap_or_default()
+}
 
 #[tokio::main]
-async fn main() -> Result<(), io::Error> {
-    let (mut ws_stream, _) = connect_async("ws://127.0.0.1:8080/ws").await.unwrap();
+async fn main() {
+    chat_ui::print_banner();
 
-    // Setup the terminal UI
-    let stdout = io::stdout();
-    let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::new(backend)?;
+    let stdin = BufReader::new(tokio::io::stdin());
+    let mut lines = stdin.lines();
 
-    terminal.draw(|f| {
-        let size = f.size();
-        let block = Block::default().title("Chat").borders(Borders::ALL);
-        f.render_widget(block, size);
-    })?;
+    let username = prompt("Username: ", &mut lines).await;
+    let password = prompt("Password: ", &mut lines).await;
+    let choice = prompt("Register (r) or Login (l)? ", &mut lines).await;
 
-    // Send and receive WebSocket messages
-    let message = "Hello, WebSocket!";
-    ws_stream.send(tokio_tungstenite::tungstenite::protocol::Message::Text(message.to_string())).await.unwrap();
-
-    while let Some(Ok(msg)) = ws_stream.next().await {
-        if let tokio_tungstenite::tungstenite::protocol::Message::Text(text) = msg {
-            println!("Received: {}", text);
+    if choice.trim().eq_ignore_ascii_case("r") {
+        if let Err(e) = auth::register(API_BASE, &username, &password).await {
+            eprintln!("{e}");
+            return;
         }
+        println!("Registered successfully.");
     }
 
-    Ok(())
+    let token = match auth::login(API_BASE, &username, &password).await {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{e}");
+            return;
+        }
+    };
+
+    if let Err(e) = websocket_client::run_chat(WS_BASE, &token, lines).await {
+        eprintln!("{e}");
+    }
 }

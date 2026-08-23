@@ -1,142 +1,55 @@
-Real-Time User Authentication and WebSocket Application
-This is a backend project built with Rust using the Actix Web framework. It provides user authentication (registration and login) and supports real-time communication using WebSockets. The project uses Diesel ORM to interact with a PostgreSQL database and ensures secure password handling with bcrypt and JWT (JSON Web Tokens).
+# Real-Time Chat Application
 
-Features
-User Registration: Allows users to register with a username and password. The password is securely hashed before being stored.
-User Login: Users can log in using their username and password. Upon successful login, a JWT token is generated for further authentication.
-Real-Time Communication: The server supports WebSocket connections for real-time messaging between clients.
-Heartbeats: The server periodically checks the connection status and disconnects idle clients after a certain period.
-Project Structure
-src/main.rs: Main entry point of the application, handling HTTP routes for registration, login, and WebSocket connections.
-src/auth.rs: Handles password hashing, verification, and JWT generation/decoding.
-src/database.rs: Contains database interaction logic for user management (creating users, retrieving users by username).
-src/models.rs: Defines the User model and the NewUser struct for interacting with the database.
-src/websocket.rs: Implements WebSocket communication, including heartbeats and message handling.
-Setup
-Prerequisites
-Rust: Ensure you have Rust installed. You can install it from here.
-PostgreSQL: The project uses a PostgreSQL database. Make sure you have it installed and running.
-Environment Setup
-Clone the repository:
+A working chat application: a Rust/Actix Web backend with JWT authentication and
+WebSocket broadcast chat, plus a Rust console client.
 
-bash
-Copy
-Edit
-git clone https://github.com/your-username/your-project-name.git
-cd your-project-name
-Install dependencies:
+## Backend (`backend/`)
 
-bash
-Copy
-Edit
-cargo build
-Set up the PostgreSQL database:
+- **Framework**: Actix Web
+- **Database**: SQLite via Diesel (file-based, no external DB service required)
+- **Auth**: Registration and login with bcrypt-hashed passwords and JWT tokens
+- **Chat**: WebSocket endpoint gated by a valid JWT, broadcasting messages to all
+  connected clients
 
-Create a PostgreSQL database and user with appropriate permissions.
-Update the database connection details in src/database.rs.
-Run database migrations (if applicable):
+### Run it
 
-Use Diesel CLI to run migrations if you have them configured.
-Start the server:
-
-bash
-Copy
-Edit
+```bash
+cd backend
 cargo run
-The server will start on http://127.0.0.1:8080.
+```
 
-Endpoints
-POST /register: Register a new user.
+The server starts on `http://127.0.0.1:8080` and creates `chat.db` (SQLite) automatically
+on first run — no manual migration step needed.
 
-Request body:
-json
-Copy
-Edit
-{
-  "username": "example",
-  "password": "password123"
-}
-Response:
-201 Created: User successfully created.
-500 Internal Server Error: Error creating user.
-POST /login: Log in with an existing user.
+### Endpoints
 
-Request body:
-json
-Copy
-Edit
-{
-  "username": "example",
-  "password": "password123"
-}
-Response:
-200 OK: JWT token returned on successful login.
-401 Unauthorized: Invalid credentials.
-500 Internal Server Error: Error verifying password.
-WebSocket Communication
-Clients can establish a WebSocket connection to the server. The server will handle incoming messages and broadcast them to other connected clients.
+- `POST /register` — `{"username": "...", "password": "..."}` → `201` with the created
+  user (no password hash included), or `500` on failure (e.g. duplicate username).
+- `POST /login` — `{"username": "...", "password": "..."}` → `200` with a JWT string on
+  success, `401` on invalid credentials.
+- `GET /ws?token=<jwt>` — WebSocket upgrade. Requires a valid JWT from `/login`. Any text
+  message sent is broadcast to all connected clients as
+  `{"username": "<sender>", "message": "<text>"}`.
 
-WebSocket Events
-Text Message: Clients can send text messages to the server, which will be broadcasted to all connected clients.
-Pong Message: Clients can send a Pong message to reset the heartbeat timer.
-Security
-Password Hashing: Passwords are hashed using the bcrypt algorithm before being stored in the database.
-JWT Authentication: JWT tokens are used for stateless authentication. Tokens are valid for 1 hour.
-Dependencies
-actix-web: Web framework for Rust.
-actix-web-actors: WebSocket support for Actix.
-diesel: ORM for interacting with PostgreSQL.
-bcrypt: Library for password hashing.
-jsonwebtoken: Library for creating and verifying JWT tokens.
-serde: Library for serializing and deserializing data.
-License
-This project is licensed under the MIT License - see the LICENSE file for details.
+## Frontend (`frontend/`)
 
-Feel free to adjust the instructions and details to better fit your project!
+A console chat client (the original design used `termion`, which is Unix-only and cannot
+build on Windows — replaced with a portable async console client).
 
+### Run it
 
+```bash
+cd frontend
+cargo run
+```
 
+It prompts for a username/password, lets you register or log in, then connects to the
+backend's WebSocket and drops you into a live chat loop — type a line and press Enter to
+send; incoming messages from other clients print as `username: message`.
 
+## Notes / known limitations
 
-## Project Progress and Remaining
-
-### Backend Development
-- **Progress**: 70%
-  - Completed API routes for user registration and login.
-  - JWT authentication implemented.
-  - Database integration using Diesel.
-
-- **Remaining**:
-  - Implement user profile management.
-  - Add password reset functionality.
-  - Integrate additional security features (e.g., rate limiting, logging).
-
-### Frontend Development
-- **Progress**: 50%
-  - Basic UI setup for registration and login.
-  - UI components for user interaction in progress.
-
-- **Remaining**:
-  - Finalize UI for login, registration, and error handling.
-  - Implement responsive design.
-  - Add animations and improve UX.
-
-### Error Handling & Testing
-- **Progress**: 30%
-  - Error handling implemented in API routes.
-  - Basic testing done for authentication flow.
-
-- **Remaining**:
-  - Improve error handling for edge cases (e.g., invalid inputs, server errors).
-  - Write unit and integration tests.
-  - Set up automated testing for the backend and frontend.
-
-### Future Plans
-- **Progress**: 0%
-  - Integrate real-time chat feature.
-  - Implement advanced user management (e.g., user roles, permissions).
-  - Finalize deployment for production.
-
----
-
-**Total Progress**: 55% (Approximate)
+- JWT signing key is a hardcoded demo secret in `backend/src/auth.rs` — fine for local
+  use, but should be moved to an environment variable before any real deployment.
+- No chat history/persistence — messages are broadcast live only, not stored.
+- No password reset or profile management endpoints.

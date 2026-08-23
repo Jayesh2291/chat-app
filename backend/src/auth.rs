@@ -1,12 +1,12 @@
 use bcrypt::{hash, verify, DEFAULT_COST};
 use jsonwebtoken::{encode, decode, Header, Validation, EncodingKey, DecodingKey, Algorithm};
 use serde::{Serialize, Deserialize};
-use std::time::{SystemTime, Duration};
+use std::time::SystemTime;
 
 #[derive(Serialize, Deserialize)]
 pub struct Claims {
-    sub: String,  // subject (username or user ID)
-    exp: usize,   // expiration time (in seconds)
+    pub sub: String,  // subject (username or user ID)
+    pub exp: usize,   // expiration time (in seconds)
 }
 
 const SECRET_KEY: &[u8] = b"my_secret_key";  // Secret key for JWT

@@ -1,16 +1,53 @@
-use tokio_tungstenite::connect_async;
 use futures_util::{SinkExt, StreamExt};
+use serde::Deserialize;
+use tokio::io::BufReader;
+use tokio_tungstenite::connect_async;
+use tokio_tungstenite::tungstenite::protocol::Message as WsMessage;
 
-pub async fn connect_to_server() {
-    let (mut ws_stream, _) = connect_async("ws://127.0.0.1:8080/ws").await.unwrap();
+#[derive(Deserialize)]
+struct Envelope {
+    username: String,
+    message: String,
+}
 
-    // Send a message to the server
-    ws_stream.send(tokio_tungstenite::tungstenite::protocol::Message::Text("Hello, Server!".to_string())).await.unwrap();
+pub async fn run_chat(
+    ws_base: &str,
+    token: &str,
+    mut lines: tokio::io::Lines<BufReader<tokio::io::Stdin>>,
+) -> Result<(), String> {
+    let ws_url = format!("{ws_base}?token={token}");
+    let (ws_stream, _) = connect_async(&ws_url)
+        .await
+        .map_err(|e| format!("websocket connection failed: {e}"))?;
 
-    // Receive messages from the server
-    while let Some(Ok(msg)) = ws_stream.next().await {
-        if let tokio_tungstenite::tungstenite::protocol::Message::Text(text) = msg {
-            println!("Received: {}", text);
+    println!("Connected. Type a message and press Enter to send (Ctrl+C to quit).");
+
+    let (mut write, mut read) = ws_stream.split();
+
+    let recv_task = tokio::spawn(async move {
+        use std::io::Write;
+        while let Some(Ok(msg)) = read.next().await {
+            if let WsMessage::Text(text) = msg {
+                match serde_json::from_str::<Envelope>(&text) {
+                    Ok(envelope) => println!("{}: {}", envelope.username, envelope.message),
+                    Err(_) => println!("{text}"),
+                }
+                std::io::stdout().flush().ok();
+            }
         }
-    }
+    });
+
+    let send_task = tokio::spawn(async move {
+        while let Ok(Some(line)) = lines.next_line().await {
+            if line.trim().is_empty() {
+                continue;
+            }
+            if write.send(WsMessage::Text(line)).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let _ = tokio::join!(recv_task, send_task);
+    Ok(())
 }
